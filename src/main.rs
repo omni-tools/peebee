@@ -26,6 +26,34 @@ enum Command {
         #[arg(long)]
         silent: bool,
     },
+    /// Stream clipboard text changes
+    Watch {
+        /// Text placed between values
+        #[arg(long, default_value = "\n\n")]
+        separator: String,
+    },
+}
+
+fn watch_changes<R, E>(
+    changes: &mut changes::Changes<R>,
+    mut pause: impl FnMut(),
+    mut output: impl Write,
+    separator: &str,
+) -> Result<(), E>
+where
+    R: FnMut() -> Result<String, E>,
+    E: From<io::Error>,
+{
+    let mut first = true;
+    while let Some(value) = changes.next(&mut pause, || false)? {
+        if !first {
+            output.write_all(separator.as_bytes())?;
+        }
+        output.write_all(value.as_bytes())?;
+        output.flush()?;
+        first = false;
+    }
+    Ok(())
 }
 
 fn run(command: Option<Command>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
@@ -52,6 +80,11 @@ fn run(command: Option<Command>) -> Result<(), Box<dyn std::error::Error + Send 
             }
             Ok(())
         }
+        Some(Command::Watch { separator }) => {
+            let clipboard = ClipboardContext::new()?;
+            let mut changes = changes::Changes::new(|| clipboard.get_text())?;
+            watch_changes(&mut changes, poll_delay, io::stdout(), &separator)
+        }
     }
 }
 
@@ -63,5 +96,26 @@ fn main() {
     if let Err(error) = run(Cli::parse().command) {
         eprintln!("peebee: {error}");
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn watch_streams_changes_with_separator_and_skips_duplicates() {
+        let mut values = ["initial", "initial", "one", "one", "", "two"].into_iter();
+        let mut changes = changes::Changes::new(|| {
+            values
+                .next()
+                .map(str::to_owned)
+                .ok_or_else(|| io::Error::other("end"))
+        })
+        .unwrap();
+        let mut output = Vec::new();
+        let result = watch_changes(&mut changes, || {}, &mut output, "|");
+        assert!(result.is_err());
+        assert_eq!(output, b"one||two");
     }
 }
