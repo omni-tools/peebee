@@ -60,3 +60,13 @@ fn copy_rejects_non_utf8_stdin() {
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("stream did not contain valid UTF-8"));
 }
+
+#[test]
+fn wait_help_exposes_silent_option() {
+    let output = Command::new(binary())
+        .args(["wait", "--help"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert!(String::from_utf8_lossy(&output.stdout).contains("--silent"));
+}
