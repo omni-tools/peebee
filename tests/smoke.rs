@@ -1,9 +1,62 @@
-use std::process::Command;
+use std::io::Write;
+use std::process::{Command, Stdio};
+
+fn binary() -> &'static str {
+    env!("CARGO_BIN_EXE_peebee")
+}
 
 #[test]
 fn peebee_starts_successfully() {
-    let status = Command::new(env!("CARGO_BIN_EXE_peebee"))
-        .status()
-        .expect("failed to start peebee");
-    assert!(status.success());
+    assert!(Command::new(binary()).status().unwrap().success());
+}
+
+#[test]
+#[ignore = "uses and changes the system clipboard"]
+fn copy_reads_stdin_and_paste_writes_clipboard_text() {
+    let mut child = Command::new(binary())
+        .arg("copy")
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"peebee integration\n")
+        .unwrap();
+    assert!(child.wait().unwrap().success());
+
+    let output = Command::new(binary()).arg("paste").output().unwrap();
+    assert!(output.status.success());
+    assert_eq!(output.stdout, b"peebee integration\n");
+}
+
+#[test]
+fn unknown_command_fails_with_helpful_error() {
+    let output = Command::new(binary()).arg("unknown").output().unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("unknown"));
+}
+
+#[test]
+fn help_lists_copy_and_paste() {
+    let output = Command::new(binary()).arg("--help").output().unwrap();
+    assert!(output.status.success());
+    let help = String::from_utf8_lossy(&output.stdout);
+    assert!(help.contains("copy"));
+    assert!(help.contains("paste"));
+}
+
+#[test]
+fn copy_rejects_non_utf8_stdin() {
+    let mut child = Command::new(binary())
+        .arg("copy")
+        .stdin(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(&[0xff]).unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("stream did not contain valid UTF-8"));
 }
