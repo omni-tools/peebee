@@ -19,6 +19,12 @@ enum Command {
     Copy,
     /// Write clipboard text to standard output
     Paste,
+    /// Stream clipboard text changes
+    Watch {
+        /// Text placed between values
+        #[arg(long, default_value = "\n\n")]
+        separator: String,
+    },
     /// Wait for the clipboard text to change
     Wait {
         /// Do not print the changed value
@@ -41,6 +47,29 @@ fn wait_for_change<E>(
     }
 }
 
+fn watch_changes<E: From<io::Error>>(
+    mut read: impl FnMut() -> Result<String, E>,
+    mut pause: impl FnMut(),
+    mut output: impl Write,
+    separator: &str,
+) -> Result<(), E> {
+    let mut previous = read()?;
+    let mut first = true;
+    loop {
+        pause();
+        let current = read()?;
+        if current != previous {
+            if !first {
+                output.write_all(separator.as_bytes())?;
+            }
+            output.write_all(current.as_bytes())?;
+            output.flush()?;
+            first = false;
+            previous = current;
+        }
+    }
+}
+
 fn write_wait_result(mut output: impl Write, value: &str, silent: bool) -> io::Result<()> {
     if !silent {
         output.write_all(value.as_bytes())?;
@@ -56,6 +85,15 @@ fn run(command: Option<Command>) -> Result<(), Box<dyn std::error::Error + Send 
             io::stdin().read_to_string(&mut text)?;
             ClipboardContext::new()?.set_text(text)?;
             Ok(())
+        }
+        Some(Command::Watch { separator }) => {
+            let clipboard = ClipboardContext::new()?;
+            watch_changes(
+                || clipboard.get_text(),
+                || std::thread::sleep(std::time::Duration::from_millis(100)),
+                io::stdout(),
+                &separator,
+            )
         }
         Some(Command::Wait { silent }) => {
             let clipboard = ClipboardContext::new()?;
@@ -102,5 +140,29 @@ mod wait_tests {
         assert!(output.is_empty());
         write_wait_result(&mut output, "value", false).unwrap();
         assert_eq!(output, b"value");
+    }
+}
+
+#[cfg(test)]
+mod watch_tests {
+    use super::*;
+
+    #[test]
+    fn streams_changes_with_separator_and_skips_duplicates() {
+        let mut values = ["initial", "initial", "one", "one", "", "two"].into_iter();
+        let mut output = Vec::new();
+        let result = watch_changes(
+            || {
+                values
+                    .next()
+                    .map(str::to_owned)
+                    .ok_or(io::Error::other("end"))
+            },
+            || {},
+            &mut output,
+            "|",
+        );
+        assert!(result.is_err());
+        assert_eq!(output, b"one||two");
     }
 }

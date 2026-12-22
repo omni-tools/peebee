@@ -70,3 +70,13 @@ fn wait_help_exposes_silent_option() {
     assert!(output.status.success());
     assert!(String::from_utf8_lossy(&output.stdout).contains("--silent"));
 }
+
+#[test]
+fn watch_help_exposes_separator_option() {
+    let output = Command::new(binary())
+        .args(["watch", "--help"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert!(String::from_utf8_lossy(&output.stdout).contains("--separator"));
+}
