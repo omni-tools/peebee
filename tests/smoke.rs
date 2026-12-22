@@ -80,3 +80,13 @@ fn watch_help_exposes_separator_option() {
     assert!(output.status.success());
     assert!(String::from_utf8_lossy(&output.stdout).contains("--separator"));
 }
+
+#[test]
+fn capture_rejects_overwrite_without_output() {
+    let output = Command::new(binary())
+        .args(["capture", "--overwrite"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("--output"));
+}
