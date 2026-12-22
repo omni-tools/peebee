@@ -14,4 +14,9 @@ cargo clippy -- -D warnings
 ```
 
 The executable is available at `target/debug/peebee`.
-The current executable is a scaffold; clipboard commands are not implemented yet.
+On macOS, pipe plain text into `peebee copy` to put it on the clipboard, or run
+`peebee paste` to write the clipboard's text to standard output. The `pb` alias
+can be used in the same way.
+
+The clipboard round-trip test is ignored by default because it replaces the
+system clipboard. To run it explicitly, use `cargo test -- --ignored`.
