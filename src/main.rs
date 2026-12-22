@@ -1,6 +1,7 @@
 use clap::{Parser, Subcommand};
 use clipboard_rs::{Clipboard, ClipboardContext};
 use std::io::{self, Read, Write};
+mod changes;
 
 #[derive(Parser)]
 #[command(
@@ -19,6 +20,12 @@ enum Command {
     Copy,
     /// Write clipboard text to standard output
     Paste,
+    /// Wait for the clipboard text to change
+    Wait {
+        /// Do not print the changed value
+        #[arg(long)]
+        silent: bool,
+    },
 }
 
 fn run(command: Option<Command>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
@@ -35,7 +42,21 @@ fn run(command: Option<Command>) -> Result<(), Box<dyn std::error::Error + Send 
             io::stdout().write_all(text.as_bytes())?;
             Ok(())
         }
+        Some(Command::Wait { silent }) => {
+            let clipboard = ClipboardContext::new()?;
+            let mut changes = changes::Changes::new(|| clipboard.get_text())?;
+            if let Some(value) = changes.next(poll_delay, || false)? {
+                if !silent {
+                    io::stdout().write_all(value.as_bytes())?;
+                }
+            }
+            Ok(())
+        }
     }
+}
+
+fn poll_delay() {
+    std::thread::sleep(std::time::Duration::from_millis(100));
 }
 
 fn main() {
