@@ -19,6 +19,33 @@ enum Command {
     Copy,
     /// Write clipboard text to standard output
     Paste,
+    /// Wait for the clipboard text to change
+    Wait {
+        /// Do not print the changed value
+        #[arg(long)]
+        silent: bool,
+    },
+}
+
+fn wait_for_change<E>(
+    mut read: impl FnMut() -> Result<String, E>,
+    mut pause: impl FnMut(),
+) -> Result<String, E> {
+    let previous = read()?;
+    loop {
+        pause();
+        let current = read()?;
+        if current != previous {
+            return Ok(current);
+        }
+    }
+}
+
+fn write_wait_result(mut output: impl Write, value: &str, silent: bool) -> io::Result<()> {
+    if !silent {
+        output.write_all(value.as_bytes())?;
+    }
+    Ok(())
 }
 
 fn run(command: Option<Command>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
@@ -28,6 +55,15 @@ fn run(command: Option<Command>) -> Result<(), Box<dyn std::error::Error + Send 
             let mut text = String::new();
             io::stdin().read_to_string(&mut text)?;
             ClipboardContext::new()?.set_text(text)?;
+            Ok(())
+        }
+        Some(Command::Wait { silent }) => {
+            let clipboard = ClipboardContext::new()?;
+            let text = wait_for_change(
+                || clipboard.get_text(),
+                || std::thread::sleep(std::time::Duration::from_millis(100)),
+            )?;
+            write_wait_result(io::stdout(), &text, silent)?;
             Ok(())
         }
         Some(Command::Paste) => {
@@ -42,5 +78,29 @@ fn main() {
     if let Err(error) = run(Cli::parse().command) {
         eprintln!("peebee: {error}");
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod wait_tests {
+    use super::*;
+
+    #[test]
+    fn detects_changed_and_empty_values() {
+        let mut values = ["same", "same", ""].into_iter();
+        let result = wait_for_change(
+            || Ok::<_, io::Error>(values.next().unwrap().to_string()),
+            || {},
+        );
+        assert_eq!(result.unwrap(), "");
+    }
+
+    #[test]
+    fn silent_wait_suppresses_output() {
+        let mut output = Vec::new();
+        write_wait_result(&mut output, "value", true).unwrap();
+        assert!(output.is_empty());
+        write_wait_result(&mut output, "value", false).unwrap();
+        assert_eq!(output, b"value");
     }
 }
