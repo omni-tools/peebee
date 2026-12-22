@@ -32,6 +32,62 @@ enum Command {
         #[arg(long, default_value = "\n\n")]
         separator: String,
     },
+    /// Collect clipboard changes until Ctrl-C
+    Capture {
+        /// Text placed between values
+        #[arg(long, default_value = "\n\n")]
+        separator: String,
+        /// Write the result to a file
+        #[arg(long)]
+        output: Option<std::path::PathBuf>,
+        /// Replace an existing output file
+        #[arg(long, requires = "output")]
+        overwrite: bool,
+    },
+}
+
+fn capture_changes<R, E>(
+    changes: &mut changes::Changes<R>,
+    mut pause: impl FnMut(),
+    mut stop: impl FnMut() -> bool,
+) -> Result<Vec<String>, E>
+where
+    R: FnMut() -> Result<String, E>,
+{
+    let mut values = Vec::new();
+    while let Some(value) = changes.next(&mut pause, &mut stop)? {
+        values.push(value);
+    }
+    Ok(values)
+}
+
+fn validate_capture_output(path: Option<&std::path::Path>, overwrite: bool) -> io::Result<()> {
+    if let Some(path) = path {
+        if !overwrite {
+            match std::fs::symlink_metadata(path) {
+                Ok(_) => {
+                    return Err(io::Error::new(
+                        io::ErrorKind::AlreadyExists,
+                        format!("output file already exists: {}", path.display()),
+                    ))
+                }
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error),
+            }
+        }
+    }
+    Ok(())
+}
+
+fn write_capture_file(path: &std::path::Path, value: &str, overwrite: bool) -> io::Result<()> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true);
+    if overwrite {
+        options.create(true).truncate(true);
+    } else {
+        options.create_new(true);
+    }
+    options.open(path)?.write_all(value.as_bytes())
 }
 
 fn watch_changes<R, E>(
@@ -85,6 +141,31 @@ fn run(command: Option<Command>) -> Result<(), Box<dyn std::error::Error + Send 
             let mut changes = changes::Changes::new(|| clipboard.get_text())?;
             watch_changes(&mut changes, poll_delay, io::stdout(), &separator)
         }
+        Some(Command::Capture {
+            separator,
+            output,
+            overwrite,
+        }) => {
+            use std::sync::{
+                atomic::{AtomicBool, Ordering},
+                Arc,
+            };
+            validate_capture_output(output.as_deref(), overwrite)?;
+            let interrupted = Arc::new(AtomicBool::new(false));
+            signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&interrupted))?;
+            let clipboard = ClipboardContext::new()?;
+            let mut changes = changes::Changes::new(|| clipboard.get_text())?;
+            let values = capture_changes(&mut changes, poll_delay, || {
+                interrupted.load(Ordering::Relaxed)
+            })?;
+            let result = values.join(&separator);
+            if let Some(path) = output {
+                write_capture_file(&path, &result, overwrite)?;
+            } else {
+                io::stdout().write_all(result.as_bytes())?;
+            }
+            Ok(())
+        }
     }
 }
 
@@ -117,5 +198,36 @@ mod tests {
         let result = watch_changes(&mut changes, || {}, &mut output, "|");
         assert!(result.is_err());
         assert_eq!(output, b"one||two");
+    }
+
+    #[test]
+    fn capture_collects_changes_until_stopped() {
+        use std::cell::Cell;
+        let mut values = ["initial", "one", "one", "", "two"].into_iter();
+        let mut changes =
+            changes::Changes::new(|| Ok::<_, io::Error>(values.next().unwrap().to_string()))
+                .unwrap();
+        let calls = Cell::new(0);
+        let collected = capture_changes(
+            &mut changes,
+            || {},
+            || {
+                calls.set(calls.get() + 1);
+                calls.get() > 8
+            },
+        )
+        .unwrap();
+        assert_eq!(collected, ["one", "", "two"]);
+    }
+
+    #[test]
+    fn capture_file_refuses_existing_unless_overwrite_requested() {
+        let path = std::env::temp_dir().join(format!("peebee-capture-{}", std::process::id()));
+        std::fs::write(&path, "original").unwrap();
+        assert!(write_capture_file(&path, "new", false).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "original");
+        write_capture_file(&path, "new", true).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
+        std::fs::remove_file(path).unwrap();
     }
 }
