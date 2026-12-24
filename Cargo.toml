@@ -2,6 +2,13 @@
 name = "peebee"
 version = "0.1.0"
 edition = "2021"
+description = "A command-line companion for working with the clipboard"
+license = "MIT"
+repository = "https://github.com/omni-tools/peebee"
+readme = "README.md"
+keywords = ["clipboard", "cli"]
+categories = ["command-line-utilities"]
+include = ["/src/**", "/tests/**", "/Cargo.toml", "/Cargo.lock", "/README.md", "/CHANGELOG.md", "/LICENSE.md"]
 
 [features]
 acceptance-testing = []
