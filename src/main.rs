@@ -1,7 +1,8 @@
 use clap::{Parser, Subcommand};
-use clipboard_rs::{Clipboard, ClipboardContext};
 use std::io::{self, Read, Write};
 mod changes;
+mod clipboard;
+use clipboard::ClipboardAccess;
 
 #[derive(Parser)]
 #[command(
@@ -130,16 +131,16 @@ fn run(command: Option<Command>) -> Result<(), Box<dyn std::error::Error + Send 
         Some(Command::Copy) => {
             let mut text = String::new();
             io::stdin().read_to_string(&mut text)?;
-            ClipboardContext::new()?.set_text(text)?;
+            ClipboardAccess::new()?.set_text(text)?;
             Ok(())
         }
         Some(Command::Paste) => {
-            let text = ClipboardContext::new()?.get_text()?;
+            let text = ClipboardAccess::new()?.get_text()?;
             io::stdout().write_all(text.as_bytes())?;
             Ok(())
         }
         Some(Command::Wait { silent }) => {
-            let clipboard = ClipboardContext::new()?;
+            let clipboard = ClipboardAccess::new()?;
             let mut changes = changes::Changes::new(|| clipboard.get_text())?;
             if let Some(value) = changes.next(poll_delay, || false)? {
                 if !silent {
@@ -149,7 +150,7 @@ fn run(command: Option<Command>) -> Result<(), Box<dyn std::error::Error + Send 
             Ok(())
         }
         Some(Command::Watch { separator }) => {
-            let clipboard = ClipboardContext::new()?;
+            let clipboard = ClipboardAccess::new()?;
             let mut changes = changes::Changes::new(|| clipboard.get_text())?;
             watch_changes(&mut changes, poll_delay, io::stdout(), &separator)
         }
@@ -166,7 +167,7 @@ fn run(command: Option<Command>) -> Result<(), Box<dyn std::error::Error + Send 
             validate_capture_output(output.as_deref(), overwrite)?;
             let interrupted = Arc::new(AtomicBool::new(false));
             signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&interrupted))?;
-            let clipboard = ClipboardContext::new()?;
+            let clipboard = ClipboardAccess::new()?;
             let mut changes = changes::Changes::new(|| clipboard.get_text())?;
             let values = capture_changes(
                 &mut changes,

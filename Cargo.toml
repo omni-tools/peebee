@@ -3,6 +3,9 @@ name = "peebee"
 version = "0.1.0"
 edition = "2021"
 
+[features]
+acceptance-testing = []
+
 [dependencies]
 clap = { version = "4", features = ["derive"] }
 clipboard-rs = { version = "0.3", default-features = false }
