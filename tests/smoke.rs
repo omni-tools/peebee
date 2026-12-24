@@ -90,3 +90,30 @@ fn capture_rejects_overwrite_without_output() {
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("--output"));
 }
+
+#[test]
+fn capture_next_help_offers_output_options() {
+    let output = Command::new(binary())
+        .args(["capture", "next", "--help"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let help = String::from_utf8_lossy(&output.stdout);
+    assert!(help.contains("--output"));
+    assert!(help.contains("--overwrite"));
+}
+
+#[test]
+fn capture_next_refuses_existing_file_before_accessing_clipboard() {
+    let path = std::env::temp_dir().join(format!("peebee-next-existing-{}", std::process::id()));
+    std::fs::write(&path, "original").unwrap();
+    let output = Command::new(binary())
+        .args(["capture", "next", "--output"])
+        .arg(&path)
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("already exists"));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "original");
+    std::fs::remove_file(path).unwrap();
+}

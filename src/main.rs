@@ -38,18 +38,27 @@ enum Command {
         #[arg(long, default_value = "\n\n")]
         separator: String,
         /// Write the result to a file
-        #[arg(long)]
+        #[arg(long, global = true)]
         output: Option<std::path::PathBuf>,
         /// Replace an existing output file
-        #[arg(long, requires = "output")]
+        #[arg(long, global = true, requires = "output")]
         overwrite: bool,
+        #[command(subcommand)]
+        mode: Option<CaptureMode>,
     },
+}
+
+#[derive(Subcommand)]
+enum CaptureMode {
+    /// Capture the next changed clipboard value and exit
+    Next,
 }
 
 fn capture_changes<R, E>(
     changes: &mut changes::Changes<R>,
     mut pause: impl FnMut(),
     mut stop: impl FnMut() -> bool,
+    next_only: bool,
 ) -> Result<Vec<String>, E>
 where
     R: FnMut() -> Result<String, E>,
@@ -57,6 +66,9 @@ where
     let mut values = Vec::new();
     while let Some(value) = changes.next(&mut pause, &mut stop)? {
         values.push(value);
+        if next_only {
+            break;
+        }
     }
     Ok(values)
 }
@@ -145,6 +157,7 @@ fn run(command: Option<Command>) -> Result<(), Box<dyn std::error::Error + Send 
             separator,
             output,
             overwrite,
+            mode,
         }) => {
             use std::sync::{
                 atomic::{AtomicBool, Ordering},
@@ -155,9 +168,12 @@ fn run(command: Option<Command>) -> Result<(), Box<dyn std::error::Error + Send 
             signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&interrupted))?;
             let clipboard = ClipboardContext::new()?;
             let mut changes = changes::Changes::new(|| clipboard.get_text())?;
-            let values = capture_changes(&mut changes, poll_delay, || {
-                interrupted.load(Ordering::Relaxed)
-            })?;
+            let values = capture_changes(
+                &mut changes,
+                poll_delay,
+                || interrupted.load(Ordering::Relaxed),
+                matches!(mode, Some(CaptureMode::Next)),
+            )?;
             let result = values.join(&separator);
             if let Some(path) = output {
                 write_capture_file(&path, &result, overwrite)?;
@@ -183,6 +199,17 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn capture_next_stops_after_first_changed_value() {
+        let mut values = ["initial", "initial", "next", "later"].into_iter();
+        let mut changes =
+            changes::Changes::new(|| Ok::<_, io::Error>(values.next().unwrap().to_string()))
+                .unwrap();
+        let result = capture_changes(&mut changes, || {}, || false, true).unwrap();
+        assert_eq!(result, ["next"]);
+        assert_eq!(changes.next(|| {}, || false).unwrap(), Some("later".into()));
+    }
 
     #[test]
     fn watch_streams_changes_with_separator_and_skips_duplicates() {
@@ -215,6 +242,7 @@ mod tests {
                 calls.set(calls.get() + 1);
                 calls.get() > 8
             },
+            false,
         )
         .unwrap();
         assert_eq!(collected, ["one", "", "two"]);
