@@ -2,6 +2,7 @@
 name = "peebee"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.86"
 description = "A command-line companion for working with the clipboard"
 license = "MIT"
 repository = "https://github.com/omni-tools/peebee"
