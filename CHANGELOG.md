@@ -5,6 +5,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-30
+
 ### Added
 
 - Copy and paste plain text from the command line.
@@ -16,4 +18,5 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - On macOS, `paste` outputs nothing when the clipboard has no text; text-only
   `wait`, `watch`, and `capture` skip clipboard values without text.
 
-[unreleased]: https://github.com/omni-tools/peebee/commits/dev
+[unreleased]: https://github.com/omni-tools/peebee/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/omni-tools/peebee/releases/tag/v0.1.0
