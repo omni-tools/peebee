@@ -1,5 +1,8 @@
 # Peebee :clipboard:
 
+[![Crates.io version](https://img.shields.io/crates/v/peebee)](https://crates.io/crates/peebee)
+[![CI](https://github.com/omni-tools/peebee/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/omni-tools/peebee/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE.md)
 
 ```
 ⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣀⢀⢀⠀⡀⠀⠀⠀⠀⠀⠀⠀
