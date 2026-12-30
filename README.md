@@ -1,10 +1,81 @@
-# Peebee
+# Peebee :clipboard:
 
-Peebee is a work-in-progress command-line tool for plain-text clipboard operations on macOS.
+***Peebee*** - aka *PB* - is a small clipboard companion for your terminal, scripts or coding agents.
+It copies, pastes, watches, and captures plain text on macOS, with broader platform support planned.
 
-## Build and verify
+## Install
 
-Install the Rust toolchain, then run:
+With [Rust and Cargo](https://www.rust-lang.org/tools/install) 1.86 or newer installed:
+
+```sh
+cargo install peebee
+```
+
+## Use
+
+```sh
+echo "Hello, clipboard!" | peebee copy
+peebee paste
+peebee capture next  # Wait for the next changed clipboard value
+```
+
+**Available subcommands:**
+- `copy`: copy standard input to the clipboard.
+- `paste`: write clipboard text to standard output.
+- `wait`: wait for a clipboard change _(`--any` to detect also non-text changes; `--silent` suppresses output)_.
+- `watch`: stream clipboard text changes _(`--separator` sets the text between values)_.
+- `capture`: collect clipboard changes until Ctrl-C _(`--separator` separates values; `--output` writes to a file; `--overwrite` replaces it)_.
+- `capture next`: collect the next changed text value and exit (`--output FILE [--overwrite]`).
+- `help`: show command help.
+
+
+`peebee wait`, `peebee watch`, and `peebee capture` ignore clipboard contents without a text representation.
+`peebee wait --any` (or `-a`) also detects non-text changes.
+
+To collect changes in a file, run:
+```sh
+peebee capture --output clips.txt
+```
+This will stack all clipboard text content that gets copied during execution.
+Press <kbd>Ctrl-C</kbd> to stop and save the captured values.
+Existing files are protected unless you also pass `--overwrite`.
+
+Run `peebee --help` for available commands.
+Run `peebee watch --help` or similar to see subcommand options.
+
+<!-- CHORE: Refresh with `target/debug/peebee --help ` -->
+```
+Copy and paste plain text through the system clipboard
+
+Usage: peebee [COMMAND]
+
+Commands:
+  copy     Copy standard input to the clipboard
+  paste    Write clipboard text to standard output
+  wait     Wait for the clipboard to change
+  watch    Stream clipboard text changes
+  capture  Collect clipboard changes until Ctrl-C
+  help     Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help     Print help
+  -V, --version  Print version
+```
+
+For bug reports or feature requests, use [GitHub Issues](https://github.com/omni-tools/peebee/issues).
+
+
+## History
+This program combines ideas from several macOS clipboard utils I've been
+drafting in my personal config over the last few years.
+I first intended to call it `pb`, but it sounds like _Peebee_, which reminded me
+of a [Mass Effect character](https://masseffect.fandom.com/wiki/Pelessaria_B%27Sayle), so I settled on that name.
+(Which fits perfectly in the omni-tools orga :wink:)
+<!-- hence (upcoming) banner -->
+
+## Developing and contributing
+
+Fork or clone the repository and, with Rust installed, run:
 
 ```sh
 cargo build
@@ -13,10 +84,7 @@ cargo fmt --check
 cargo clippy -- -D warnings
 ```
 
-The executable is available at `target/debug/peebee`.
-On macOS, pipe plain text into `peebee copy` to put it on the clipboard, or run
-`peebee paste` to write the clipboard's text to standard output. The `pb` alias
-can be used in the same way.
+The development executable is available at `target/debug/peebee`.
 
 The clipboard round-trip test is ignored by default because it replaces the
 system clipboard. To run it explicitly, use `cargo test -- --ignored`.
