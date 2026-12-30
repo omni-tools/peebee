@@ -8,7 +8,10 @@ use clipboard::ClipboardAccess;
 #[command(
     name = "peebee",
     version,
-    about = "Copy and paste plain text through the system clipboard"
+    about = concat!(
+        include_str!("banner.txt"),
+        "\nCopy and paste plain text through the system clipboard"
+    )
 )]
 struct Cli {
     #[command(subcommand)]

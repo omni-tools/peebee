@@ -48,6 +48,23 @@ fn help_lists_copy_and_paste() {
 }
 
 #[test]
+fn help_shows_the_description_after_the_readme_banner() {
+    let readme = include_str!("../README.md");
+    let banner = readme.split("```\n").nth(1).unwrap().trim_end();
+    let output = Command::new(binary()).arg("--help").output().unwrap();
+    assert!(output.status.success());
+    let help = String::from_utf8(output.stdout).unwrap();
+    let description = help
+        .find("Copy and paste plain text through the system clipboard")
+        .unwrap();
+    let art = help
+        .find(banner)
+        .expect("help should show the README banner");
+    let usage = help.find("Usage:").unwrap();
+    assert!(art < description && description < usage);
+}
+
+#[test]
 fn copy_rejects_non_utf8_stdin() {
     let mut child = Command::new(binary())
         .arg("copy")
