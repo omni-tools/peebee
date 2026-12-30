@@ -21,7 +21,7 @@ jobs:
       - name: Check formatting
         run: cargo fmt --check
       - name: Run Clippy
-        run: cargo clippy --locked --all-targets --features acceptance-testing -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings
 
   test:
     name: Test (${{ matrix.os }}, Rust ${{ matrix.rust }})
@@ -39,5 +39,14 @@ jobs:
         run: |
           rustup toolchain install ${{ matrix.rust }} --profile minimal
           rustup default ${{ matrix.rust }}
-      - name: Run tests and CLI acceptance tests
-        run: cargo test --locked --features acceptance-testing
+      - name: Run tests
+        run: cargo test --locked
+      - name: Test the system clipboard
+        if: matrix.os != 'ubuntu-latest' && matrix.rust == 'stable'
+        run: cargo test --locked --test system_clipboard -- --ignored --test-threads=1
+      - name: Install X11 virtual display
+        if: matrix.os == 'ubuntu-latest' && matrix.rust == 'stable'
+        run: sudo apt-get update && sudo apt-get install -y xvfb xauth
+      - name: Test the X11 clipboard
+        if: matrix.os == 'ubuntu-latest' && matrix.rust == 'stable'
+        run: xvfb-run -a cargo test --locked --test system_clipboard -- --ignored --test-threads=1

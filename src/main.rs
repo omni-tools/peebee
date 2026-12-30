@@ -2,7 +2,6 @@ use clap::{Parser, Subcommand};
 use std::io::{self, Read, Write};
 mod changes;
 mod clipboard;
-mod wait;
 use clipboard::ClipboardAccess;
 
 #[derive(Parser)]
@@ -160,9 +159,7 @@ fn run(command: Option<Command>) -> Result<(), Box<dyn std::error::Error + Send 
             let value = if any {
                 clipboard.wait_any(silent)?
             } else {
-                let mut changes = changes::Changes::new(|| {
-                    clipboard.wait_snapshot(true).map(|snapshot| snapshot.text)
-                })?;
+                let mut changes = changes::Changes::new(|| clipboard.wait_text())?;
                 changes.next(poll_delay, || false)?
             };
             if let Some(value) = value {
@@ -174,9 +171,7 @@ fn run(command: Option<Command>) -> Result<(), Box<dyn std::error::Error + Send 
         }
         Some(Command::Watch { separator }) => {
             let clipboard = ClipboardAccess::new()?;
-            let mut changes = changes::Changes::new(|| {
-                clipboard.wait_snapshot(true).map(|snapshot| snapshot.text)
-            })?;
+            let mut changes = changes::Changes::new(|| clipboard.wait_text())?;
             watch_changes(&mut changes, poll_delay, io::stdout(), &separator)
         }
         Some(Command::Capture {
@@ -193,9 +188,7 @@ fn run(command: Option<Command>) -> Result<(), Box<dyn std::error::Error + Send 
             let interrupted = Arc::new(AtomicBool::new(false));
             signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&interrupted))?;
             let clipboard = ClipboardAccess::new()?;
-            let mut changes = changes::Changes::new(|| {
-                clipboard.wait_snapshot(true).map(|snapshot| snapshot.text)
-            })?;
+            let mut changes = changes::Changes::new(|| clipboard.wait_text())?;
             let values = capture_changes(
                 &mut changes,
                 poll_delay,

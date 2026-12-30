@@ -1,4 +1,3 @@
-use crate::wait::Snapshot;
 use clipboard_rs::{
     Clipboard, ClipboardContext, ClipboardHandler, ClipboardWatcher, ClipboardWatcherContext,
     ContentFormat,
@@ -17,123 +16,51 @@ impl ClipboardHandler for ChangeNotifier {
     }
 }
 
-pub enum ClipboardAccess {
-    System(ClipboardContext),
-    #[cfg(feature = "acceptance-testing")]
-    TestFile(std::path::PathBuf),
-}
+pub struct ClipboardAccess(ClipboardContext);
 
 impl ClipboardAccess {
     pub fn new() -> Result<Self, ClipboardError> {
-        #[cfg(feature = "acceptance-testing")]
-        if let Some(path) = std::env::var_os("PEEBEE_TEST_CLIPBOARD") {
-            return Ok(Self::TestFile(path.into()));
-        }
-        Ok(Self::System(ClipboardContext::new()?))
+        Ok(Self(ClipboardContext::new()?))
     }
 
     pub fn get_text(&self) -> Result<String, ClipboardError> {
-        match self {
-            Self::System(clipboard) => clipboard.get_text(),
-            #[cfg(feature = "acceptance-testing")]
-            Self::TestFile(path) => {
-                let text = std::fs::read_to_string(path)?;
-                if let Some(ready) = std::env::var_os("PEEBEE_TEST_READY") {
-                    std::fs::write(ready, b"ready")?;
-                }
-                Ok(text)
-            }
-        }
+        self.0.get_text()
     }
 
-    pub fn wait_snapshot(&self, include_text: bool) -> Result<Snapshot, ClipboardError> {
-        match self {
-            Self::System(clipboard) => {
-                let text = if include_text {
-                    optional_text(clipboard)?
-                } else {
-                    None
-                };
-                #[cfg(feature = "acceptance-testing")]
-                if let Some(ready) = std::env::var_os("PEEBEE_TEST_READY") {
-                    std::fs::write(ready, if text.is_some() { "text" } else { "nontext" })?;
-                }
-                Ok(Snapshot {
-                    #[cfg(any(test, feature = "acceptance-testing"))]
-                    revision: Vec::new(),
-                    text,
-                })
-            }
-            #[cfg(feature = "acceptance-testing")]
-            Self::TestFile(path) => {
-                let bytes = std::fs::read(path)?;
-                let text = if include_text {
-                    String::from_utf8(bytes.clone()).ok()
-                } else {
-                    None
-                };
-                if let Some(ready) = std::env::var_os("PEEBEE_TEST_READY") {
-                    std::fs::write(ready, if text.is_some() { "text" } else { "nontext" })?;
-                }
-                Ok(Snapshot {
-                    revision: bytes,
-                    text,
-                })
-            }
-        }
+    pub fn wait_text(&self) -> Result<Option<String>, ClipboardError> {
+        optional_text(&self.0)
     }
 
     pub fn wait_any(&self, silent: bool) -> Result<Option<String>, ClipboardError> {
-        match self {
-            Self::System(clipboard) => {
-                let (sender, receiver) = mpsc::channel();
-                let mut watcher =
-                    ClipboardWatcherContext::new_with_interval(Duration::from_millis(100))?;
-                watcher.add_handler(ChangeNotifier(sender));
-                let shutdown = watcher.get_shutdown_channel();
-                #[cfg(feature = "acceptance-testing")]
-                let ready = std::env::var_os("PEEBEE_TEST_READY");
-                let worker = std::thread::spawn(move || {
-                    #[cfg(feature = "acceptance-testing")]
-                    if let Some(ready) = ready {
-                        let _ = std::fs::write(ready, if silent { "nontext" } else { "text" });
+        let (sender, receiver) = mpsc::channel();
+        let mut watcher = ClipboardWatcherContext::new_with_interval(Duration::from_millis(100))?;
+        watcher.add_handler(ChangeNotifier(sender));
+        let shutdown = watcher.get_shutdown_channel();
+        let worker = std::thread::spawn(move || {
+            watcher.start_watch();
+        });
+        let changed = receiver.recv();
+        shutdown.stop();
+        worker.join().map_err(|_| "clipboard watcher panicked")?;
+        changed.map_err(|_| "clipboard watcher stopped before a change")?;
+        if silent {
+            Ok(None)
+        } else {
+            retry_empty_clipboard(
+                || {
+                    if self.0.available_formats()?.is_empty() {
+                        Ok(ClipboardState::Empty)
+                    } else {
+                        optional_text(&self.0).map(ClipboardState::Present)
                     }
-                    watcher.start_watch();
-                });
-                let changed = receiver.recv();
-                shutdown.stop();
-                worker.join().map_err(|_| "clipboard watcher panicked")?;
-                changed.map_err(|_| "clipboard watcher stopped before a change")?;
-                if silent {
-                    Ok(None)
-                } else {
-                    retry_empty_clipboard(
-                        || {
-                            if clipboard.available_formats()?.is_empty() {
-                                Ok(ClipboardState::Empty)
-                            } else {
-                                optional_text(clipboard).map(ClipboardState::Present)
-                            }
-                        },
-                        Duration::from_millis(30),
-                    )
-                }
-            }
-            #[cfg(feature = "acceptance-testing")]
-            Self::TestFile(_) => crate::wait::wait_for_change(
-                || self.wait_snapshot(!silent),
-                || std::thread::sleep(Duration::from_millis(100)),
-                true,
-            ),
+                },
+                Duration::from_millis(30),
+            )
         }
     }
 
     pub fn set_text(&self, text: String) -> Result<(), ClipboardError> {
-        match self {
-            Self::System(clipboard) => clipboard.set_text(text),
-            #[cfg(feature = "acceptance-testing")]
-            Self::TestFile(path) => Ok(std::fs::write(path, text)?),
-        }
+        self.0.set_text(text)
     }
 }
 

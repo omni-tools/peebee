@@ -11,9 +11,6 @@ keywords = ["clipboard", "cli"]
 categories = ["command-line-utilities"]
 include = ["/src/**", "/tests/**", "/Cargo.toml", "/Cargo.lock", "/README.md", "/CHANGELOG.md", "/LICENSE.md"]
 
-[features]
-acceptance-testing = []
-
 [dependencies]
 clap = { version = "4", features = ["derive"] }
 clipboard-rs = { version = "0.3", default-features = false }

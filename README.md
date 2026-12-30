@@ -86,16 +86,10 @@ cargo clippy -- -D warnings
 
 The development executable is available at `target/debug/peebee`.
 
-The clipboard round-trip test is ignored by default because it replaces the
-system clipboard. To run it explicitly, use `cargo test -- --ignored`.
-
-The cross-platform CLI acceptance tests use an isolated file-backed clipboard
-instead of the system clipboard:
+The system clipboard tests are ignored by default because they replace the
+clipboard contents. Run them one at a time with:
 
 ```sh
-cargo test --features acceptance-testing
+cargo test --test system_clipboard -- --ignored --test-threads=1
 ```
-
-The `acceptance-testing` feature is for tests only. It enables the
-`PEEBEE_TEST_CLIPBOARD` and `PEEBEE_TEST_READY` environment variables in the
-executable; normal builds use the system clipboard.
+On Linux, run that command in an X11 session, or prefix it with `xvfb-run -a`.
